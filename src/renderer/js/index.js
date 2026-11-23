@@ -439,6 +439,12 @@ function onTabKey (e) {
         (e.ctrlKey === false)) {
     /* デフォルト動作を停止 */
     e.preventDefault();
+
+    /* ロック中はタブ入力を抑止 */
+    if (lockStatus[nowPage]) {
+      return;
+    }
+
     const obj = e.target;
 
     /* カーソル位置、カーソルの左右の文字列を取得 */
@@ -451,6 +457,9 @@ function onTabKey (e) {
 
     /* カーソル位置をタブ文字の後ろに移動 */
     obj.selectionEnd = cursorPosition + 1;
+
+    /* 変更通知を行う */
+    notifyChangeCB();
   }
 }
 
