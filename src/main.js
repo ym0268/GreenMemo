@@ -210,45 +210,33 @@ const ENCODING_TABLE = {
  * encoding-japaneseのラッパ
  */
 class EncodingConverter {
-  static bom_utf8 = new Uint8Array([0xEF, 0xBB, 0xBF]);
-  static bom_utf16be = new Uint8Array([0xFE, 0xFF]);
-  static bom_utf16le = new Uint8Array([0xFF, 0xFE]);
+  static bomBytes = {
+    UTF8: [0xEF, 0xBB, 0xBF],
+    UTF16BE: [0xFE, 0xFF],
+    UTF16LE: [0xFF, 0xFE],
+  };
 
   /**
-   * BOMの種類を判別する
-   * @param {Buffer | String} text
+   * ファイルの先頭バイトからBOMの種類を判別する
+   * @param {Uint8Array | number[]} bytes
    * @return {String | null} 検出したBOMの種類. BOMがなければnull
    */
-  static checkBOM (text) {
+  static checkBOM (bytes) {
     debugTrace('EncodingConverter.checkBOM', {
-      textType: typeof text,
-      textLength: text?.length ?? null,
+      byteLength: bytes.length,
     });
-    let result = null;
-    let textarr = null;
-    if (typeof (text) === 'string') {
-      // textarr = (new TextEncoder).encode(text);            // 不可
-      // textarr = Buffer.from(text, {encoding: 'binary'});   // 不可
-      textarr = encoding.stringToCode(text);                  // 可
-    } else {
-      textarr = text;
-    }
-    // console.log(textarr[0].toString(16) + ', ' +  textarr[1].toString(16) + ', ' + textarr[2].toString(16));
 
-    if ((textarr[0] === this.bom_utf8[0]) && (textarr[1] === this.bom_utf8[1]) && (textarr[2] === this.bom_utf8[2])) {
-      result = 'UTF8';
-    } else if ((textarr[0] === this.bom_utf16be[0]) && (textarr[1] === this.bom_utf16be[1])) {
-      result = 'UTF16BE';
-    } else if ((textarr[0] === this.bom_utf16le[0]) && (textarr[1] === this.bom_utf16le[1])) {
-      result = 'UTF16LE';
+    for (const [enc, bom] of Object.entries(this.bomBytes)) {
+      if (bom.every((byte, index) => bytes[index] === byte)) {
+        return enc;
+      }
     }
-    return result;
+    return null;
   }
 
   /**
-   * BOMを付加する
-   * BOMがなければ付加する
-   * @param {String} text 文字列
+   * エンコード済みの本文にファイル用のBOMを付加する
+   * @param {String} text 1文字に1バイトを格納した本文
    * @param {String} enc  文字コード
    * @return {String}     BOMを付加したテキスト
    */
@@ -258,63 +246,15 @@ class EncodingConverter {
       textLength: text?.length ?? null,
       encoding: enc,
     });
-    let textarr = text;
-    if (typeof (text) === 'string') {
-      textarr = encoding.stringToCode(text);
-    } else {
-      debugPrint(LOG_LEVEL.ERROR, 'EncodingConverter.addBOM', 'BOM addition received non-string input.', {
-        textType: typeof text,
-        textLength: text?.length ?? null,
+    const bom = this.bomBytes[enc];
+    if (!bom) {
+      debugPrint(LOG_LEVEL.ERROR, 'EncodingConverter.addBOM', 'BOM cannot be added for unsupported encoding.', {
+        encoding: enc,
       });
+      return text;
     }
-
-    const isBOM = this.checkBOM(textarr);
-    // BOMがついていなければ付加
-    if (isBOM == null) {
-      if (enc === 'UTF8') {
-        textarr = new Uint8Array([...this.bom_utf8, ...textarr]);
-      } else if (enc === 'UTF16BE') {
-        textarr = new Uint8Array([...this.bom_utf16be, ...textarr]);
-      } else if (enc === 'UTF16LE') {
-        textarr = new Uint8Array([...this.bom_utf16le, ...textarr]);
-      } else {
-        debugPrint(LOG_LEVEL.ERROR, 'EncodingConverter.addBOM', 'BOM cannot be added for unsupported encoding.', {
-          encoding: enc,
-        });
-      }
-    }
-    const newtext = encoding.codeToString(textarr);
-    return newtext;
-  }
-
-  /**
-   * BOMを削除する
-   * BOMがある場合は削除する
-   * @param {String} text 文字列
-   * @return {String}     BOMを削除した文字列
-   */
-  static removeBOM (text) {
-    debugTrace('EncodingConverter.removeBOM', {
-      textType: typeof text,
-      textLength: text?.length ?? null,
-    });
-    let textarr = text;
-    if (typeof (text) === 'string') {
-      textarr = encoding.stringToCode(text);
-    } else {
-      debugPrint(LOG_LEVEL.ERROR, 'EncodingConverter.removeBOM', 'BOM removal received non-string input.', {
-        textType: typeof text,
-        textLength: text?.length ?? null,
-      });
-    }
-    const enc = this.checkBOM(textarr);  // BOMがついていれば削除
-    if (enc === 'UTF8') {
-      textarr.splice(0, 3);   // 先頭3バイト削除
-    } else if (['UTF16BE', 'UTF16LE'].includes(enc)) {
-      textarr.splice(0, 2);   // 先頭2バイト削除
-    }
-    const newtext = encoding.codeToString(textarr);
-    return newtext;
+    // 本文の先頭にU+FEFFがあっても、ファイル用のBOMは別に付加する
+    return encoding.codeToString(bom) + text;
   }
 
   /**
@@ -368,20 +308,22 @@ class EncodingConverter {
       debugPrint(LOG_LEVEL.ERROR, 'EncodingConverter.convert', 'Unsupported conversion type.', { error, params });
       throw error;
     }
-    let ret = encoding.convert(data, params);
-    // BOMの付加、削除（bomがnullなら何もしない）
-    if (params.bom === true) {
-      ret = this.addBOM(ret, params.to);
-    } else if (params.bom === false) {
-      ret = this.removeBOM(ret);
-    } else if (params.bom === null) {
-      // 何もしない
-    } else {
+    const { bom, ...options } = params;
+    if (bom !== true && bom !== false && bom !== null) {
       const error = new Error('[EncodingConverter.convert()] params[\'bom\'] must be true, false, or null.');
       debugPrint(LOG_LEVEL.ERROR, 'EncodingConverter.convert', 'Invalid BOM parameter.', { error, params });
       throw error;
     }
-    return ret;
+
+    // UTF-16のBOMはライブラリが除去する。UTF-8はデコード前に元のバイト列から一度だけ除去する。
+    let input = data;
+    if (options.to === 'UNICODE' && options.from === 'UTF8' &&
+        typeof data !== 'string' && this.checkBOM(data) === 'UTF8') {
+      input = data.slice(this.bomBytes.UTF8.length);
+    }
+
+    const result = encoding.convert(input, options);
+    return bom === true ? this.addBOM(result, options.to) : result;
   }
 }
 
@@ -474,6 +416,7 @@ class Memo {
    * @param {String} from     変換元の文字コード。ENCODING_TABLEのキーから選択。nullで自動推定
    * @param {Boolean} update  Memoの文字コード(this.encoding)を更新するか
    * @return {String}         変換後のテキスト
+   * @todo  TODO: 引数textがString型ではなくBufferも受け入れているのを整理する
    */
   convertEncoding (text, { target, from, update = false } = {}) {
     debugTrace('Memo.convertEncoding', {
