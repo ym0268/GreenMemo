@@ -327,6 +327,79 @@ class EncodingConverter {
   }
 }
 
+class LineEndingDetector {
+
+  /** 改行コードを検出する
+   * 
+   * @param {String} text 
+   * @returns {String} 'CRLF', 'LF', 'CR'
+   * @note LF > CRLF > CR の順で優先度をつけて判定する
+   */
+  detect(text) {
+    debugTrace('LineEndingDetector.detect');
+    const crlfCount = (text.match(/\r\n/g) || []).length;
+    const lfCount = (text.match(/(?<!\r)\n/g) || []).length;
+    const crCount = (text.match(/\r(?!\n)/g) || []).length;
+
+    if(lfCount >= crlfCount && lfCount >= crCount) {
+      return 'LF';
+    } else if(crlfCount >= lfCount && crlfCount >= crCount) {
+      return 'CRLF';
+    } else {
+      return 'CR';
+    }
+  }
+
+  /** 改行コードを変換する
+   * 
+   * @param {String} text 
+   * @param {String} targetLineEnding 
+   * @param {String} currentLineEnding 
+   * @returns {String} 変換後のテキスト
+   */
+  convert(text, targetLineEnding, currentLineEnding = null) {
+    debugTrace('LineEndingDetector.convert', { targetLineEnding, currentLineEnding });
+    if (currentLineEnding === null) {
+      currentLineEnding = this.detect(text);
+    }
+
+    if (currentLineEnding === targetLineEnding) {
+      debugPrint(LOG_LEVEL.DEBUG, 'LineEndingDetector.convert', 'No conversion needed.', { currentLineEnding, targetLineEnding });
+      return text;
+    }
+
+    let convertedText = text;
+    switch (currentLineEnding) {
+      case 'CRLF':
+        if (targetLineEnding === 'LF') {
+          convertedText = text.replace(/\r\n/g, '\n');
+        } else if (targetLineEnding === 'CR') {
+          convertedText = text.replace(/\r\n/g, '\r');
+        }
+        break;
+      case 'LF':
+        if (targetLineEnding === 'CRLF') {
+          convertedText = text.replace(/\n/g, '\r\n');
+        } else if (targetLineEnding === 'CR') {
+          convertedText = text.replace(/\n/g, '\r');
+        }
+        break;
+      case 'CR':
+        if (targetLineEnding === 'CRLF') {
+          convertedText = text.replace(/\r/g, '\r\n');
+        } else if (targetLineEnding === 'LF') {
+          convertedText = text.replace(/\r/g, '\n');
+        }
+        break;
+      default:
+        debugPrint(LOG_LEVEL.ERROR, 'LineEndingDetector.convert', 'Unknown current line ending.', { currentLineEnding });
+        break;
+    }
+
+    return convertedText;
+  }
+}
+
 /**
  * メモクラス(TODO: クラスは別ファイルに分ける)
  *
@@ -353,6 +426,7 @@ class Memo {
     this.filename;               // ファイル名（初回保存時にセットする） <- 不要かも
     this.saveCount;              // 保存回数
     this.savepath;               // 保存先フルパス(保存先ファイル存在判定用、保存に成功したパス）
+    this.lineEnding;             // 改行コード
 
     this.unsaved = false;        // 未保存か
     this.locked = false;         // ロック（編集不可）状態か
