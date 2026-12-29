@@ -21,6 +21,7 @@ function setSetting () {
   settings.fontsize = parseInt(document.getElementById('fontsize_textbox').value);
   settings.encoding = document.getElementById('encoding_selector').value;
   settings.autoEncoding = document.getElementById('autoencoding_checkbox').checked;
+  settings.lineEnding = document.getElementById('line_ending_selector').value;
   settings.topMost = document.getElementById('topmost_checkbox').checked;
   settings.showCharacterCount = document.getElementById('character_count_checkbox').checked;
 
@@ -129,6 +130,7 @@ window.api.on('global-setting-get-result', (event, result) => {
   document.getElementById('fontsize_textbox').value = settings.fontsize;
   document.getElementById('encoding_selector').value = settings.encoding;
   document.getElementById('autoencoding_checkbox').checked = settings.autoEncoding;
+  document.getElementById('line_ending_selector').value = settings.lineEnding;
   document.getElementById('topmost_checkbox').checked = settings.topMost;
   document.getElementById('character_count_checkbox').checked = settings.showCharacterCount;
 
