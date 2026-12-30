@@ -339,11 +339,11 @@ class LineEndingDetector {
    */
   static detect(text, defaultLineEnding = 'LF') {
     debugTrace('LineEndingDetector.detect');
-    let result = null;
     const crlfCount = (text.match(/\r\n/g) || []).length;
     const lfCount = (text.match(/(?<!\r)\n/g) || []).length;
     const crCount = (text.match(/\r(?!\n)/g) || []).length;
 
+    let result;
     if(lfCount === 0 && crlfCount === 0 && crCount === 0) {
       result = defaultLineEnding;
     } else if(lfCount >= crlfCount && lfCount >= crCount) {
@@ -509,7 +509,6 @@ class Memo {
       from,
       update,
     });
-    let res = null;
     if (from == null) {
       // 文字コード自動推定
       from = this.detectEncoding(text, this.encoding);
@@ -520,21 +519,21 @@ class Memo {
       // 文字コード指定
       this.encoding = update ? from : this.encoding;  // 文字コード更新
     }
+
+    let result = text;
     if (target !== from) {
       debugPrint(LOG_LEVEL.DEBUG, 'Memo.convertEncoding', 'Convert encoding.', {
         target: ENCODING_TABLE[target],
         from: ENCODING_TABLE[from],
       });
-      res = EncodingConverter.convert(text, {
+      result = EncodingConverter.convert(text, {
         to: ENCODING_TABLE[target].encoding,
         from: ENCODING_TABLE[from].encoding,
         type: 'string',
         bom: ENCODING_TABLE[target].bom,
       });
-    } else {
-      res = text;
     }
-    return res;
+    return result;
   }
 
   /**
@@ -752,7 +751,6 @@ class Memo {
     });
     let error = MEMO_ERROR.OK;
     let wFlag = 'wx';           // デフォルトは上書き禁止モード
-    let tmpEncoding = null;    // 保存失敗時に元のencodingに戻すための変数
 
     if (filename === null || filename === '') {
       // ファイル名が入力されていない
@@ -779,7 +777,7 @@ class Memo {
       // 外部読込ファイルの場合、拡張子の付与有無が変更になった場合も考慮する（拡張子付与したときに既存ファイルと重複した場合を考慮すること）
 
       const tmpIsExternalFile = this._isExternalFile; // 保存前の外部ファイルフラグを保存
-      tmpEncoding = this.encoding;
+      const tmpEncoding = this.encoding; // 保存失敗時に元のencodingに戻すための変数
 
       let filenameWithExt = this.addExtension(filename); // 拡張子付加
       let savepath = path.join(this.savedirpath, filenameWithExt);
@@ -1248,10 +1246,9 @@ class MemoManager {
    */
   setLocalSetting (data) {
     debugTrace('MemoManager.setLocalSetting', { pageNum: this.pageNum, data });
-    let ret = MEMO_ERROR.OK;
 
     /* 文字コード */
-    ret = this.memoList[this.pageNum].setEncoding(data.encoding);
+    let ret = this.memoList[this.pageNum].setEncoding(data.encoding);
     if (ret !== MEMO_ERROR.OK) {
       debugPrint(LOG_LEVEL.ERROR, 'MemoManager.setLocalSetting', 'setEncoding failed.', {
         error: ret,
@@ -1407,11 +1404,10 @@ class MemoSetting {
    */
   load (filepath) {
     debugTrace('MemoSetting.load', { filepath });
-    let buf = null;             // JSON形式の設定格納用
     let error = MEMO_ERROR.OK;
 
     try {
-      buf = fs.readFileSync(filepath, { encoding: 'utf8' });
+      const buf = fs.readFileSync(filepath, { encoding: 'utf8' });  // JSON形式の設定を格納
       /* TODO: バージョンチェック(未実装) */
       if (error === MEMO_ERROR.OK) {
         /* 値のセット */
@@ -2296,9 +2292,7 @@ function loadMemo (data, { ignoreFsize = false, overwrite = false } = {}) {
     ignoreFsize,
     overwrite,
   });
-  let memoData = null;
-  let ret = null;  // ダイアログの戻り値用
-  memoData = memoManager.load(data.pagenum, data.path, { ignoreFsize, overwrite });
+  let memoData = memoManager.load(data.pagenum, data.path, { ignoreFsize, overwrite });
   if (memoData.error !== MEMO_ERROR.OK) {
     debugPrint(LOG_LEVEL.WARN, 'loadMemo', 'Load request failed.', {
       error: memoData.error,
@@ -2322,10 +2316,10 @@ function loadMemo (data, { ignoreFsize = false, overwrite = false } = {}) {
         title: DIALOG_TITLE,
       });
       break;
-    case MEMO_ERROR.LEAVEMEMO:
+    case MEMO_ERROR.LEAVEMEMO: {
       /* メモが残っています。開きますか？ */
       debugPrint(LOG_LEVEL.WARN, 'loadMemo', 'Leave memo.' );
-      ret = dialog.showMessageBoxSync(mainWindow, {
+      const ret = dialog.showMessageBoxSync(mainWindow, {
         message: 'メモが残っています。開きますか？',
         type: 'info',
         buttons: ['OK', 'キャンセル'],
@@ -2343,6 +2337,7 @@ function loadMemo (data, { ignoreFsize = false, overwrite = false } = {}) {
         });
       }
       break;
+    }
     case MEMO_ERROR.NO_ENTRY:
       /* ファイルが存在しない */
       debugPrint(LOG_LEVEL.WARN, 'loadMemo', 'File not found.');
@@ -2352,10 +2347,10 @@ function loadMemo (data, { ignoreFsize = false, overwrite = false } = {}) {
         title: DIALOG_TITLE,
       });
       break;
-    case MEMO_ERROR.LARGEFILE:
+    case MEMO_ERROR.LARGEFILE: {
       /* ファイルサイズが巨大です。アプリが不安定になる場合があります */
       debugPrint(LOG_LEVEL.WARN, 'loadMemo', 'File size is too large.');
-      ret = dialog.showMessageBoxSync(mainWindow, {
+      const ret = dialog.showMessageBoxSync(mainWindow, {
         // TODO: ファイルサイズをダイアログに表示する？
         message: 'ファイルサイズが巨大です。アプリが不安定になる場合があります\n開きますか？',
         buttons: ['OK', 'キャンセル'],
@@ -2374,6 +2369,7 @@ function loadMemo (data, { ignoreFsize = false, overwrite = false } = {}) {
         });
       }
       break;
+    }
     case MEMO_ERROR.BUSY:
       /* ファイルは使用中です。ファイルを閉じてから再試行してください */
       debugPrint(LOG_LEVEL.WARN, 'loadMemo', 'File is in use.' );
