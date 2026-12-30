@@ -1,5 +1,5 @@
 {
-  "name": "simplememo",
+  "name": "greenmemo",
   "version": "1.1.1",
   "description": "Electron製のシンプルなメモ帳",
   "main": "main.js",
@@ -15,7 +15,7 @@
     "extraMetadata": {
       "main": "./src/main.js"
     },
-    "appId": "com.electron.SimpleMemo",
+    "appId": "com.electron.GreenMemo",
     "directories": {
       "output": "dist"
     },
@@ -35,7 +35,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "SimpleMemo"
+      "shortcutName": "GreenMemo"
     }
   },
   "author": "",

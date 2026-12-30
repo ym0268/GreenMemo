@@ -1,11 +1,11 @@
-# SimpleMemo
+# GreenMemo
 Electron製のシンプルなメモ帳  
-![SimpleMemo](img/simplememo.png)
+![GreenMemo](img/greenmemo.png)
 
 ## インストール方法
 ### Windows
-[Releases](https://github.com/ym0268/SimpleMemo/releases/)のビルド済みバイナリを任意の場所に展開してください。  
-`simplememo.exe` を実行するとアプリが起動します。  
+[Releases](https://github.com/ym0268/GreenMemo/releases/)のビルド済みバイナリを任意の場所に展開してください。  
+`greenmemo.exe` を実行するとアプリが起動します。  
 アンインストールは展開したファイルごと削除してください。
 
 または、インストーラからインストールを行ってください。
@@ -83,19 +83,19 @@ TODO
 
 
 ## ログ出力方法
-環境変数 `SIMPLEMEMO_LOG_LEVEL` を指定し、コマンドプロンプトから起動することでログ出力が可能です。
+環境変数 `MEMO_LOG_LEVEL` を指定し、コマンドプロンプトから起動することでログ出力が可能です。
 
 ### Windows
 ```
-set SIMPLEMEMO_LOG_LEVEL=TRACE
-set SIMPLEMEMO_LOG_COLOR=OFF  // ログファイルに書き出す場合は追加で指定
+set MEMO_LOG_LEVEL=TRACE
+set MEMO_LOG_COLOR=OFF  // ログファイルに書き出す場合は追加で指定
 npm run start
 ```
 
 ### Mac
 ```
-export SIMPLEMEMO_LOG_LEVEL=TRACE
-export SIMPLEMEMO_LOG_COLOR=OFF  # ログファイルに書き出す場合は追加で指定
+export MEMO_LOG_LEVEL=TRACE
+export MEMO_LOG_COLOR=OFF  # ログファイルに書き出す場合は追加で指定
 npm run start
 ```
 

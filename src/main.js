@@ -29,7 +29,7 @@ const LOCAL_SETTING_WINDOW = path.join(__dirname, 'renderer/local_setting.html')
 const RELOAD_ENCODING_WINDOW = path.join(__dirname, 'renderer/reload_encoding.html');   // 読込文字コード変更
 const VERSION_WINDOW = path.join(__dirname, 'renderer/version_window.html');     // バージョン情報
 const FILE_WARNING_SIZE = 1 * 1024 * 1024;  // 1MB
-const DIALOG_TITLE = 'SimpleMemo';
+const DIALOG_TITLE = 'GreenMemo';
 const LOCAL_FONT_QUERY_SCRIPT = `
   (() => {
     if (typeof window.queryLocalFonts !== 'function') {
@@ -47,7 +47,7 @@ let memoManager = null;      // メモ管理オブジェクト
 const USE_DEV_TOOL = false;     // デバッグ用：developer toolを表示するか
 
 // ======== ログ設定 ===========
-// 環境変数 SIMPLEMEMO_LOG_LEVEL で OFF/ERROR/WARN/INFO/DEBUG/TRACE を指定可能
+// 環境変数 MEMO_LOG_LEVEL で OFF/ERROR/WARN/INFO/DEBUG/TRACE を指定可能
 const LOG_LEVEL = Object.freeze({
   OFF: -1,
   ERROR: 0,
@@ -73,7 +73,7 @@ const LOG_LEVEL_ANSI_COLOR = Object.freeze({
 });
 const ANSI_COLOR_RESET = '\x1b[0m';
 const DEFAULT_LOG_LEVEL_NAME = app.isPackaged ? 'ERROR' : 'DEBUG';
-const requestedLogLevelName = (process.env.SIMPLEMEMO_LOG_LEVEL || DEFAULT_LOG_LEVEL_NAME).toUpperCase();
+const requestedLogLevelName = (process.env.MEMO_LOG_LEVEL || DEFAULT_LOG_LEVEL_NAME).toUpperCase();
 const CURRENT_LOG_LEVEL = Object.prototype.hasOwnProperty.call(LOG_LEVEL, requestedLogLevelName)
   ? LOG_LEVEL[requestedLogLevelName]
   : LOG_LEVEL[DEFAULT_LOG_LEVEL_NAME];
@@ -132,8 +132,8 @@ function debugPrint (level, functionName, message = '', details = null) {
 
   const levelName = LOG_LEVEL_NAME[level] || 'UNKNOWN';
   const levelLabel = `[${levelName}]`;
-  /* ログファイル書き出しの際はANSI制御文字が混ざるため、環境変数 SIMPLEMEMO_LOG_COLOR='OFF' とすること */
-  const colorEnabled = (process.env.SIMPLEMEMO_LOG_COLOR || 'ON').toUpperCase() !== 'OFF';
+  /* ログファイル書き出しの際はANSI制御文字が混ざるため、環境変数 MEMO_LOG_COLOR='OFF' とすること */
+  const colorEnabled = (process.env.MEMO_LOG_COLOR || 'ON').toUpperCase() !== 'OFF';
   const levelColor = LOG_LEVEL_ANSI_COLOR[level];
   const formattedLevelLabel = colorEnabled && levelColor
     ? `${levelColor}${levelLabel}${ANSI_COLOR_RESET}`

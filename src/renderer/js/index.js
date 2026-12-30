@@ -1,7 +1,7 @@
 /* global Mousetrap */
 
 /* メインウィンドウ */
-const WINDOW_TITLE = 'SimpleMemo';
+const WINDOW_TITLE = 'GreenMemo';
 let nowPage = 0;
 const MAX_PAGENUM = 3;
 let fontSize = 16;
