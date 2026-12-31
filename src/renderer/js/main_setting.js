@@ -5,6 +5,7 @@ let systemFontFamilies = [];
 window.onload = function () {
   document.getElementById('cancel_button').addEventListener('click', cancel);
   document.getElementById('ok_button').addEventListener('click', setSetting);
+  document.getElementById('setting_file_button').addEventListener('click', showSettingFile);
   setDefaultValues();
   document.getElementById('font_selector').addEventListener('change', updateFontPreview);
   /* メインプロセスにデータ取得要求 */
@@ -34,6 +35,10 @@ function setSetting () {
 
 function cancel () {
   window.close();
+}
+
+function showSettingFile () {
+  window.api.showSettingFile();
 }
 
 /**

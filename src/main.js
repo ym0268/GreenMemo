@@ -2502,6 +2502,26 @@ ipcMain.handle('global-setting-set', (event, data) => {
 });
 
 /**
+ * 設定ファイルの場所を開く
+ */
+ipcMain.handle('setting-file-show', async (event) => {
+  debugTrace('ipc.setting-file-show', { senderId: event.sender.id });
+
+  const error = await shell.openPath(path.dirname(SETTING_FILENAME));
+  if (error) {
+    debugPrint(LOG_LEVEL.WARN, 'ipc.setting-file-show', 'Failed to open setting directory.', {
+      error: error,
+      path: path.dirname(SETTING_FILENAME),
+    });
+    dialog.showMessageBoxSync(globalSettingWindow, {
+      message: '設定ファイルの保存先を開くことができません',
+      type: 'warning',
+      title: DIALOG_TITLE,
+    });
+  }
+});
+
+/**
  * 個別設定ウィンドウに現在の設定を渡す
  */
 ipcMain.handle('local-setting-get', (event) => {
