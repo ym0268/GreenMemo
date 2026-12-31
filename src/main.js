@@ -1384,7 +1384,7 @@ class MemoSetting {
         debugPrint(LOG_LEVEL.WARN, 'MemoSetting.validate', 'Invalid font size.', { error, fontsize });
       }
       if(data.lineEnding != undefined && !['CRLF', 'LF', 'CR'].includes(data.lineEnding)) {
-        /* (v1.2.0)改行コード確認エラー */
+        /* (v2.0.0)改行コード確認エラー */
         error = MEMO_ERROR.ERROR;
         debugPrint(LOG_LEVEL.ERROR, 'MemoSetting.validate', 'Invalid line ending.', { error, lineEnding: data.lineEnding });
       }
