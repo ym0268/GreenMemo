@@ -2327,7 +2327,6 @@ function loadMemo (data, { ignoreFsize = false, overwrite = false } = {}) {
         noLink: true,
       });
       if (ret === 0) {  // OK
-        clearMemo();  // 未保存フラグ'*'を消すために実行
         memoData = loadMemo(data, { ignoreFsize, overwrite: true });
       } else {
         debugPrint(LOG_LEVEL.WARN, 'loadMemo', 'Loading was cancelled because the memo has unsaved content.', {
