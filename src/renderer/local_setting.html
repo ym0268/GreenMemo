@@ -9,16 +9,12 @@
     <title>個別設定 - GreenMemo</title>
 </head>
 
-<body>
+<body class="local_setting">
     <div class="container">
-        <h3>文字コード</h3>
         <ul>
-            <li class="now_encoding">
-                <label class="input_label">現在の文字コード:</label>
-                <label id="now_encoding_label">null</label>
-            </li>
             <li>
-                <label for="new_encoding_selector" class="input_label">変更後の文字コード</label>
+                <label id="now_encoding_label">null</label>→
+                <label for="new_encoding_selector" class="input_label">文字コード: </label>
                 <select id="new_encoding_selector">
                     <option value="UTF8">UTF8</option>
                     <option value="UTF8_BOM">UTF8_BOM</option>
@@ -32,28 +28,19 @@
                     <option value="UTF16LE_BOM">UTF16LE_BOM</option>
                 </select>
             </li>
-            <li>
-                ※指定した文字コードで書き出します
-            </li>
         </ul>
-        <h3>改行コード</h3>
         <ul>
-            <li class="now_line_ending">
-                <label class="input_label">現在の改行コード:</label>
-                <label id="now_line_ending_label">null</label>
-            </li>
             <li>
-                <label for="new_line_ending_selector" class="input_label">変更後の改行コード</label>
+                <label id="now_line_ending_label">null</label>→
+                <label for="new_line_ending_selector" class="input_label">改行コード: </label>
                 <select id="new_line_ending_selector">
                     <option value="CRLF">CRLF</option>
                     <option value="LF">LF</option>
                     <option value="CR">CR</option>
                 </select>
             </li>
-            <li>
-                ※指定した改行コードで書き出します
-            </li>
         </ul>
+    ※指定した文字コード、改行コードで保存します
     </div>
     <footer>
         <!-- TODO: https://qiita.com/d0ne1s/items/5c629bc543e70ed2bf98 -->

@@ -81,3 +81,8 @@ label {
     /* width: 20%; */
     float: left;
 }
+
+/* TODO: local_setting用cssを分ける */
+.local_setting .input_label{
+    width: 80px;
+}
