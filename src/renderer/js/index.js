@@ -1,7 +1,7 @@
 /* global Mousetrap */
 
 /* メインウィンドウ */
-const WINDOW_TITLE = 'SimpleMemo';
+const WINDOW_TITLE = 'GreenMemo';
 let nowPage = 0;
 const MAX_PAGENUM = 3;
 let fontSize = 16;
@@ -357,19 +357,34 @@ function enableCharacterCountStatus () {
  * キーバインドをセットする
  */
 function setKeyBind () {
-  Mousetrap.bind('ctrl+s', saveFile);
-  Mousetrap.bind('ctrl+tab', nextPage);
-  Mousetrap.bind('ctrl+shift+tab', prevPage);
-  Mousetrap.bind('ctrl+shift+.', () => {
+  Mousetrap.bind('mod+s', () => {
+    saveFile();
+    return false;
+  });
+  Mousetrap.bind('ctrl+tab', () => {
+    nextPage();
+    return false;
+  });
+  Mousetrap.bind('ctrl+shift+tab', () => {
+    prevPage();
+    return false;
+  });
+  Mousetrap.bind('mod+shift+.', () => {
     setFontSize(fontSize + 1);
+    return false;
   });
-  Mousetrap.bind('ctrl+shift+,', () => {
+  Mousetrap.bind('mod+shift+,', () => {
     setFontSize(fontSize - 1);
+    return false;
   });
-  Mousetrap.bind('ctrl+t', switchTextboxFocus);
-  Mousetrap.bind('ctrl+l', () => {
+  Mousetrap.bind('mod+t', () => {
+    switchTextboxFocus();
+    return false;
+  });
+  Mousetrap.bind('mod+l', () => {
     setLockStatus(nowPage);
     updateLockStatus();
+    return false;
   });
 }
 
@@ -424,6 +439,12 @@ function onTabKey (e) {
         (e.ctrlKey === false)) {
     /* デフォルト動作を停止 */
     e.preventDefault();
+
+    /* ロック中はタブ入力を抑止 */
+    if (lockStatus[nowPage]) {
+      return;
+    }
+
     const obj = e.target;
 
     /* カーソル位置、カーソルの左右の文字列を取得 */
@@ -436,6 +457,9 @@ function onTabKey (e) {
 
     /* カーソル位置をタブ文字の後ろに移動 */
     obj.selectionEnd = cursorPosition + 1;
+
+    /* 変更通知を行う */
+    notifyChangeCB();
   }
 }
 

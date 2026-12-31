@@ -6,7 +6,7 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self';">
     <link rel="stylesheet" href="css/main_setting.css">
     <script src="js/main_setting.js" charset="utf-8"></script>
-    <title>全体設定 - SimpleMemo</title>
+    <title>全体設定 - GreenMemo</title>
 </head>
 
 <body>
@@ -46,6 +46,14 @@
                 <input type="checkbox" class="checkbox" id="autoencoding_checkbox">
                 <label for="autoencoding_checkbox" class="checkbox_label">文字コード自動判別</label>
             </li>
+            <li class="line-ending">
+                <label for="line_ending_selector" class="input_label">改行コード</label>
+                <select id="line_ending_selector">
+                    <option value="CRLF">CRLF</option>
+                    <option value="LF">LF</option>
+                    <option value="CR">CR</option>
+                </select>
+            </li>
             <li class="topmost">
                 <label for="topmost_checkbox" class="input_label">常に手前に表示</label>
                 <input type="checkbox" class="checkbox" id="topmost_checkbox" name="常に手前に表示">
@@ -81,6 +89,7 @@
         <footer>
             <!-- TODO: https://qiita.com/d0ne1s/items/5c629bc543e70ed2bf98 -->
             <!-- OK, キャンセルボタンなど -->
+            <button type="button" class="footer_button" id="setting_file_button">設定ﾌｧｲﾙ場所</button>
             <button type="button" class="footer_button" id="cancel_button">キャンセル</button>
             <button type="button" class="footer_button" id="ok_button">OK</button>
         </footer>

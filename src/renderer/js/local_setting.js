@@ -10,6 +10,7 @@ window.onload = function () {
 function setSetting () {
   /* 設定をセットし、メインプロセスに送信 */
   settings.encoding = document.getElementById('new_encoding_selector').value;
+  settings.lineEnding = document.getElementById('new_line_ending_selector').value;
   window.api.setSetting(settings);
 }
 
@@ -29,4 +30,6 @@ window.api.on('local-setting-get-result', (event, result) => {
 
   document.getElementById('now_encoding_label').textContent = settings.encoding;
   document.getElementById('new_encoding_selector').value = settings.encoding;
+  document.getElementById('now_line_ending_label').textContent = settings.lineEnding;
+  document.getElementById('new_line_ending_selector').value = settings.lineEnding;
 });

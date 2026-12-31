@@ -1,6 +1,6 @@
 {
-  "name": "simplememo",
-  "version": "1.1.1",
+  "name": "greenmemo",
+  "version": "2.0.0",
   "description": "Electron製のシンプルなメモ帳",
   "main": "main.js",
   "scripts": {
@@ -15,7 +15,7 @@
     "extraMetadata": {
       "main": "./src/main.js"
     },
-    "appId": "com.electron.SimpleMemo",
+    "appId": "com.electron.GreenMemo",
     "directories": {
       "output": "dist"
     },
@@ -35,17 +35,17 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "SimpleMemo"
+      "shortcutName": "GreenMemo"
     }
   },
   "author": "",
   "license": "ISC",
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
-    "electron": "44.10.1",
-    "electron-builder": "^26.7.0",
-    "eslint": "^9.39.5",
-    "globals": "^17.12.0"
+    "@eslint/js": "^10.0.1",
+    "electron": "45.8.3",
+    "electron-builder": "^26.18.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1"
   },
   "dependencies": {
     "encoding-japanese": "^2.2.0",

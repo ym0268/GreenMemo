@@ -1,11 +1,11 @@
-# SimpleMemo
+# GreenMemo
 Electron製のシンプルなメモ帳  
-![SimpleMemo](img/simplememo.png)
+![GreenMemo](img/greenmemo.png)
 
 ## インストール方法
 ### Windows
-[Releases](https://github.com/ym0268/SimpleMemo/releases/)のビルド済みバイナリを任意の場所に展開してください。  
-`simplememo.exe` を実行するとアプリが起動します。  
+[Releases](https://github.com/ym0268/GreenMemo/releases/)のビルド済みバイナリを任意の場所に展開してください。  
+`greenmemo.exe` を実行するとアプリが起動します。  
 アンインストールは展開したファイルごと削除してください。
 
 または、インストーラからインストールを行ってください。
@@ -39,27 +39,29 @@ Electron製のシンプルなメモ帳
 　改行コードを除いた文字数をカウントします。
 
 ### 文字列検索（おまけ）
-　Ctrl + Fで、現在表示しているメモの本文を検索できます。EnterまたはF3で次の一致、Shift + EnterまたはShift + F3で前の一致へ移動します。Escで検索バーを閉じます。  
+　Ctrl/Cmd + Fで、現在表示しているメモの本文を検索できます。EnterまたはF3で次の一致、Shift + EnterまたはShift + F3で前の一致へ移動します。Escで検索バーを閉じます。  
 　メモ帳内の全検索になるため、ファイル名テキストボックスやボタンの文字列も検索対象となる点はご容赦ください。
 
 ### ショートカットキー
 　下記のショートカットキーが使用可能です。  
-　- Ctrl + C：コピー  
-　- Ctrl + V: 貼り付け  
-　- Ctrl + X: 切り取り  
-　- Ctrl + S：保存  
-　- Ctrl + F：現在のメモを検索
+　- Ctrl/Cmd + C：コピー  
+　- Ctrl/Cmd + V: 貼り付け  
+　- Ctrl/Cmd + X: 切り取り  
+　- Ctrl/Cmd + S：保存  
+　- Ctrl/Cmd + F：現在のメモを検索
 　- Enter / F3：次の検索結果
 　- Shift + Enter / Shift + F3：前の検索結果
 　- Esc：検索を終了
-　- Ctrl + T: タイトルと本文テキストのカーソル移動  
-　- Ctrl + L: メモのロック  
+　- Ctrl/Cmd + T: タイトルと本文テキストのカーソル移動  
+　- Ctrl/Cmd + L: メモのロック  
 　- Ctrl + Tab: 次のメモ  
 　- Ctrl + Shift + Tab: 前のメモ  
-　- Ctrl + Shift + .(ピリオド): フォントサイズ拡大  
-　- Ctrl + Shift + ,: フォントサイズ縮小  
+　- Ctrl/Cmd + Shift + .(ピリオド): フォントサイズ拡大  
+　- Ctrl/Cmd + Shift + ,: フォントサイズ縮小  
 
 ## ビルド方法
+事前にNode.js環境を構築してください。
+
 ### Windows
 ```
 cd {リポジトリの場所}
@@ -68,14 +70,32 @@ npm run start   // アプリ起動
 npm run build   // Windows用にビルド
 ```
 
-### Mac, Linux
-未確認  
+### Mac
+```
+cd {リポジトリの場所}
+npm install     # 必要なパッケージのインストール
+npm run start   # アプリ起動
+# TODO: Mac用にビルド
+```
+
+### Linux
+TODO
+
 
 ## ログ出力方法
-環境変数 `SIMPLEMEMO_LOG_LEVEL` を指定し、コマンドプロンプトから起動することでログ出力が可能です。
+環境変数 `MEMO_LOG_LEVEL` を指定し、コマンドプロンプトから起動することでログ出力が可能です。
+
+### Windows
 ```
-set SIMPLEMEMO_LOG_LEVEL=TRACE
-set SIMPLEMEMO_LOG_COLOR=OFF  // ログファイルに書き出す場合は追加で指定
+set MEMO_LOG_LEVEL=TRACE
+set MEMO_LOG_COLOR=OFF  // ログファイルに書き出す場合は追加で指定
+npm run start
+```
+
+### Mac
+```
+export MEMO_LOG_LEVEL=TRACE
+export MEMO_LOG_COLOR=OFF  # ログファイルに書き出す場合は追加で指定
 npm run start
 ```
 
@@ -83,6 +103,22 @@ npm run start
 記載予定
 
 ## 変更履歴
+v2.0.0
+ アプリ名をSimpleMemoからGreenMemoに変更
+ appIdを変更
+ electronをv45.8.3に更新
+ 保存先を開く機能をコンテキストメニューに追加
+ 改行コード選択・自動判定機能を追加
+ 設定保存先を開く機能を全体設定に追加
+ Macのキーバインドに対応
+ ロック中でもタブが入力できてしまう問題を修正
+ その他バグ修正
+ ※appId変更によりv1.x系の設定は引き継がれません。旧バージョンは必要に応じてアンインストールしてください。
+
+v1.1.1
+ electronをv44.10.1に更新
+ 軽微な変更
+
 v1.1.0
  文字数カウント機能を追加
  文字列検索機能を追加

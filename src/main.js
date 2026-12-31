@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, ipcMain, dialog, session, WebContentsView } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog, session, WebContentsView, shell } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
@@ -29,7 +29,7 @@ const LOCAL_SETTING_WINDOW = path.join(__dirname, 'renderer/local_setting.html')
 const RELOAD_ENCODING_WINDOW = path.join(__dirname, 'renderer/reload_encoding.html');   // 読込文字コード変更
 const VERSION_WINDOW = path.join(__dirname, 'renderer/version_window.html');     // バージョン情報
 const FILE_WARNING_SIZE = 1 * 1024 * 1024;  // 1MB
-const DIALOG_TITLE = 'SimpleMemo';
+const DIALOG_TITLE = 'GreenMemo';
 const LOCAL_FONT_QUERY_SCRIPT = `
   (() => {
     if (typeof window.queryLocalFonts !== 'function') {
@@ -47,7 +47,7 @@ let memoManager = null;      // メモ管理オブジェクト
 const USE_DEV_TOOL = false;     // デバッグ用：developer toolを表示するか
 
 // ======== ログ設定 ===========
-// 環境変数 SIMPLEMEMO_LOG_LEVEL で OFF/ERROR/WARN/INFO/DEBUG/TRACE を指定可能
+// 環境変数 MEMO_LOG_LEVEL で OFF/ERROR/WARN/INFO/DEBUG/TRACE を指定可能
 const LOG_LEVEL = Object.freeze({
   OFF: -1,
   ERROR: 0,
@@ -73,7 +73,7 @@ const LOG_LEVEL_ANSI_COLOR = Object.freeze({
 });
 const ANSI_COLOR_RESET = '\x1b[0m';
 const DEFAULT_LOG_LEVEL_NAME = app.isPackaged ? 'ERROR' : 'DEBUG';
-const requestedLogLevelName = (process.env.SIMPLEMEMO_LOG_LEVEL || DEFAULT_LOG_LEVEL_NAME).toUpperCase();
+const requestedLogLevelName = (process.env.MEMO_LOG_LEVEL || DEFAULT_LOG_LEVEL_NAME).toUpperCase();
 const CURRENT_LOG_LEVEL = Object.prototype.hasOwnProperty.call(LOG_LEVEL, requestedLogLevelName)
   ? LOG_LEVEL[requestedLogLevelName]
   : LOG_LEVEL[DEFAULT_LOG_LEVEL_NAME];
@@ -132,8 +132,8 @@ function debugPrint (level, functionName, message = '', details = null) {
 
   const levelName = LOG_LEVEL_NAME[level] || 'UNKNOWN';
   const levelLabel = `[${levelName}]`;
-  /* ログファイル書き出しの際はANSI制御文字が混ざるため、環境変数 SIMPLEMEMO_LOG_COLOR='OFF' とすること */
-  const colorEnabled = (process.env.SIMPLEMEMO_LOG_COLOR || 'ON').toUpperCase() !== 'OFF';
+  /* ログファイル書き出しの際はANSI制御文字が混ざるため、環境変数 MEMO_LOG_COLOR='OFF' とすること */
+  const colorEnabled = (process.env.MEMO_LOG_COLOR || 'ON').toUpperCase() !== 'OFF';
   const levelColor = LOG_LEVEL_ANSI_COLOR[level];
   const formattedLevelLabel = colorEnabled && levelColor
     ? `${levelColor}${levelLabel}${ANSI_COLOR_RESET}`
@@ -210,45 +210,33 @@ const ENCODING_TABLE = {
  * encoding-japaneseのラッパ
  */
 class EncodingConverter {
-  static bom_utf8 = new Uint8Array([0xEF, 0xBB, 0xBF]);
-  static bom_utf16be = new Uint8Array([0xFE, 0xFF]);
-  static bom_utf16le = new Uint8Array([0xFF, 0xFE]);
+  static bomBytes = {
+    UTF8: [0xEF, 0xBB, 0xBF],
+    UTF16BE: [0xFE, 0xFF],
+    UTF16LE: [0xFF, 0xFE],
+  };
 
   /**
-   * BOMの種類を判別する
-   * @param {Buffer | String} text
+   * ファイルの先頭バイトからBOMの種類を判別する
+   * @param {Uint8Array | number[]} bytes
    * @return {String | null} 検出したBOMの種類. BOMがなければnull
    */
-  static checkBOM (text) {
+  static checkBOM (bytes) {
     debugTrace('EncodingConverter.checkBOM', {
-      textType: typeof text,
-      textLength: text?.length ?? null,
+      byteLength: bytes.length,
     });
-    let result = null;
-    let textarr = null;
-    if (typeof (text) === 'string') {
-      // textarr = (new TextEncoder).encode(text);            // 不可
-      // textarr = Buffer.from(text, {encoding: 'binary'});   // 不可
-      textarr = encoding.stringToCode(text);                  // 可
-    } else {
-      textarr = text;
-    }
-    // console.log(textarr[0].toString(16) + ', ' +  textarr[1].toString(16) + ', ' + textarr[2].toString(16));
 
-    if ((textarr[0] === this.bom_utf8[0]) && (textarr[1] === this.bom_utf8[1]) && (textarr[2] === this.bom_utf8[2])) {
-      result = 'UTF8';
-    } else if ((textarr[0] === this.bom_utf16be[0]) && (textarr[1] === this.bom_utf16be[1])) {
-      result = 'UTF16BE';
-    } else if ((textarr[0] === this.bom_utf16le[0]) && (textarr[1] === this.bom_utf16le[1])) {
-      result = 'UTF16LE';
+    for (const [enc, bom] of Object.entries(this.bomBytes)) {
+      if (bom.every((byte, index) => bytes[index] === byte)) {
+        return enc;
+      }
     }
-    return result;
+    return null;
   }
 
   /**
-   * BOMを付加する
-   * BOMがなければ付加する
-   * @param {String} text 文字列
+   * エンコード済みの本文にファイル用のBOMを付加する
+   * @param {String} text 1文字に1バイトを格納した本文
    * @param {String} enc  文字コード
    * @return {String}     BOMを付加したテキスト
    */
@@ -258,63 +246,15 @@ class EncodingConverter {
       textLength: text?.length ?? null,
       encoding: enc,
     });
-    let textarr = text;
-    if (typeof (text) === 'string') {
-      textarr = encoding.stringToCode(text);
-    } else {
-      debugPrint(LOG_LEVEL.ERROR, 'EncodingConverter.addBOM', 'BOM addition received non-string input.', {
-        textType: typeof text,
-        textLength: text?.length ?? null,
+    const bom = this.bomBytes[enc];
+    if (!bom) {
+      debugPrint(LOG_LEVEL.ERROR, 'EncodingConverter.addBOM', 'BOM cannot be added for unsupported encoding.', {
+        encoding: enc,
       });
+      return text;
     }
-
-    const isBOM = this.checkBOM(textarr);
-    // BOMがついていなければ付加
-    if (isBOM == null) {
-      if (enc === 'UTF8') {
-        textarr = new Uint8Array([...this.bom_utf8, ...textarr]);
-      } else if (enc === 'UTF16BE') {
-        textarr = new Uint8Array([...this.bom_utf16be, ...textarr]);
-      } else if (enc === 'UTF16LE') {
-        textarr = new Uint8Array([...this.bom_utf16le, ...textarr]);
-      } else {
-        debugPrint(LOG_LEVEL.ERROR, 'EncodingConverter.addBOM', 'BOM cannot be added for unsupported encoding.', {
-          encoding: enc,
-        });
-      }
-    }
-    const newtext = encoding.codeToString(textarr);
-    return newtext;
-  }
-
-  /**
-   * BOMを削除する
-   * BOMがある場合は削除する
-   * @param {String} text 文字列
-   * @return {String}     BOMを削除した文字列
-   */
-  static removeBOM (text) {
-    debugTrace('EncodingConverter.removeBOM', {
-      textType: typeof text,
-      textLength: text?.length ?? null,
-    });
-    let textarr = text;
-    if (typeof (text) === 'string') {
-      textarr = encoding.stringToCode(text);
-    } else {
-      debugPrint(LOG_LEVEL.ERROR, 'EncodingConverter.removeBOM', 'BOM removal received non-string input.', {
-        textType: typeof text,
-        textLength: text?.length ?? null,
-      });
-    }
-    const enc = this.checkBOM(textarr);  // BOMがついていれば削除
-    if (enc === 'UTF8') {
-      textarr.splice(0, 3);   // 先頭3バイト削除
-    } else if (['UTF16BE', 'UTF16LE'].includes(enc)) {
-      textarr.splice(0, 2);   // 先頭2バイト削除
-    }
-    const newtext = encoding.codeToString(textarr);
-    return newtext;
+    // 本文の先頭にU+FEFFがあっても、ファイル用のBOMは別に付加する
+    return encoding.codeToString(bom) + text;
   }
 
   /**
@@ -322,6 +262,7 @@ class EncodingConverter {
    * @param {String | RawType} data
    * @param {String} defaultEncoding
    * @return {Object} {encoding: 文字コード, bom: BOMの有無}
+   * @note UNICODEかつBufferの場合は判定失敗としてデフォルトエンコードを使うようにする
    */
   static detect (data, defaultEncoding) {
     debugTrace('EncodingConverter.detect', {
@@ -331,7 +272,8 @@ class EncodingConverter {
     });
     let bom = null;
     let enc = encoding.detect(data);
-    if (enc === false || !Object.keys(ENCODING_TABLE).includes(enc)) { // UNICODE許容
+    if (enc === false || !Object.keys(ENCODING_TABLE).includes(enc) ||
+       (Buffer.isBuffer(data) && enc === 'UNICODE')) { // TODO: Memo.load時にUNICODEに変換する際、BufferのままStringに変換されないことがあるため、UNICODEかつBufferは判定失敗としてデフォルトエンコードを使うようにする。
       // 文字コード推定失敗
       debugPrint(LOG_LEVEL.WARN, 'EncodingConverter.detect', 'Encoding detection failed. Use default encoding.', { defaultEncoding: defaultEncoding });
       enc = defaultEncoding;
@@ -368,20 +310,101 @@ class EncodingConverter {
       debugPrint(LOG_LEVEL.ERROR, 'EncodingConverter.convert', 'Unsupported conversion type.', { error, params });
       throw error;
     }
-    let ret = encoding.convert(data, params);
-    // BOMの付加、削除（bomがnullなら何もしない）
-    if (params.bom === true) {
-      ret = this.addBOM(ret, params.to);
-    } else if (params.bom === false) {
-      ret = this.removeBOM(ret);
-    } else if (params.bom === null) {
-      // 何もしない
-    } else {
+    const { bom, ...options } = params;
+    if (bom !== true && bom !== false && bom !== null) {
       const error = new Error('[EncodingConverter.convert()] params[\'bom\'] must be true, false, or null.');
       debugPrint(LOG_LEVEL.ERROR, 'EncodingConverter.convert', 'Invalid BOM parameter.', { error, params });
       throw error;
     }
-    return ret;
+
+    // UTF-16のBOMはライブラリが除去する。UTF-8はデコード前に元のバイト列から一度だけ除去する。
+    let input = data;
+    if (options.to === 'UNICODE' && options.from === 'UTF8' &&
+        typeof data !== 'string' && this.checkBOM(data) === 'UTF8') {
+      input = data.slice(this.bomBytes.UTF8.length);
+    }
+
+    const result = encoding.convert(input, options);
+    return bom === true ? this.addBOM(result, options.to) : result;
+  }
+}
+
+class LineEndingDetector {
+
+  /** 改行コードを検出する
+   * 
+   * @param {String} text 
+   * @returns {String} 'CRLF', 'LF', 'CR'
+   * @note LF > CRLF > CR の順で優先度をつけて判定する。１つも改行がなければdefaultLineEndingを返す
+   */
+  static detect(text, defaultLineEnding = 'LF') {
+    debugTrace('LineEndingDetector.detect');
+    const crlfCount = (text.match(/\r\n/g) || []).length;
+    const lfCount = (text.match(/(?<!\r)\n/g) || []).length;
+    const crCount = (text.match(/\r(?!\n)/g) || []).length;
+
+    let result;
+    if(lfCount === 0 && crlfCount === 0 && crCount === 0) {
+      result = defaultLineEnding;
+    } else if(lfCount >= crlfCount && lfCount >= crCount) {
+      result = 'LF';
+    } else if(crlfCount >= lfCount && crlfCount >= crCount) {
+      result = 'CRLF';
+    } else {
+      result = 'CR';
+    }
+
+    debugPrint(LOG_LEVEL.DEBUG, 'LineEndingDetector.detect', 'Detected line ending.', { result, crlfCount, lfCount, crCount });
+    return result;
+  }
+
+  /** 改行コードを変換する
+   * 
+   * @param {String} text 
+   * @param {String} targetLineEnding 
+   * @param {String} currentLineEnding 
+   * @returns {String} 変換後のテキスト
+   */
+  static convert(text, targetLineEnding, currentLineEnding = null) {
+    debugTrace('LineEndingDetector.convert', { targetLineEnding, currentLineEnding });
+    if (currentLineEnding === null) {
+      currentLineEnding = this.detect(text);
+    }
+
+    if (currentLineEnding === targetLineEnding) {
+      debugPrint(LOG_LEVEL.DEBUG, 'LineEndingDetector.convert', 'No conversion needed.', { currentLineEnding, targetLineEnding });
+      return text;
+    }
+
+    let convertedText = text;
+    switch (currentLineEnding) {
+      case 'CRLF':
+        if (targetLineEnding === 'LF') {
+          convertedText = text.replace(/\r\n/g, '\n');
+        } else if (targetLineEnding === 'CR') {
+          convertedText = text.replace(/\r\n/g, '\r');
+        }
+        break;
+      case 'LF':
+        if (targetLineEnding === 'CRLF') {
+          convertedText = text.replace(/\n/g, '\r\n');
+        } else if (targetLineEnding === 'CR') {
+          convertedText = text.replace(/\n/g, '\r');
+        }
+        break;
+      case 'CR':
+        if (targetLineEnding === 'CRLF') {
+          convertedText = text.replace(/\r/g, '\r\n');
+        } else if (targetLineEnding === 'LF') {
+          convertedText = text.replace(/\r/g, '\n');
+        }
+        break;
+      default:
+        debugPrint(LOG_LEVEL.ERROR, 'LineEndingDetector.convert', 'Unknown current line ending.', { currentLineEnding });
+        break;
+    }
+
+    return convertedText;
   }
 }
 
@@ -393,7 +416,7 @@ class EncodingConverter {
  * ・外部読み込みファイルか
  */
 class Memo {
-  constructor (defaultSavePath, defaultEncoding = 'UTF8', autoencoding = true) {
+  constructor (defaultSavePath, defaultEncoding = 'UTF8', autoencoding = true, defaultLineEnding = "LF") {
     debugTrace('Memo.constructor', { defaultSavePath, defaultEncoding, autoencoding });
     // 定数
     this.fname_check_pattern = /^.*[\\/:*?"<>|].*$/; // ファイル名チェック用パターン（要検討）
@@ -403,6 +426,7 @@ class Memo {
     this.defaultSavePath = defaultSavePath;   // デフォルトの保存先パス
     this.defaultEncoding = defaultEncoding;   // デフォルトの文字コード
     this.autoencoding = autoencoding;      // 自動文字コード識別を行うか
+    this.defaultLineEnding = defaultLineEnding; // デフォルトの改行コード
 
     // 個別設定
     this.savedirpath;            // 保存先パス
@@ -411,6 +435,7 @@ class Memo {
     this.filename;               // ファイル名（初回保存時にセットする） <- 不要かも
     this.saveCount;              // 保存回数
     this.savepath;               // 保存先フルパス(保存先ファイル存在判定用、保存に成功したパス）
+    this.lineEnding;             // 改行コード
 
     this.unsaved = false;        // 未保存か
     this.locked = false;         // ロック（編集不可）状態か
@@ -474,6 +499,7 @@ class Memo {
    * @param {String} from     変換元の文字コード。ENCODING_TABLEのキーから選択。nullで自動推定
    * @param {Boolean} update  Memoの文字コード(this.encoding)を更新するか
    * @return {String}         変換後のテキスト
+   * @todo  TODO: 引数textがString型ではなくBufferも受け入れているのを整理する
    */
   convertEncoding (text, { target, from, update = false } = {}) {
     debugTrace('Memo.convertEncoding', {
@@ -483,7 +509,6 @@ class Memo {
       from,
       update,
     });
-    let res = null;
     if (from == null) {
       // 文字コード自動推定
       from = this.detectEncoding(text, this.encoding);
@@ -494,21 +519,21 @@ class Memo {
       // 文字コード指定
       this.encoding = update ? from : this.encoding;  // 文字コード更新
     }
+
+    let result = text;
     if (target !== from) {
       debugPrint(LOG_LEVEL.DEBUG, 'Memo.convertEncoding', 'Convert encoding.', {
         target: ENCODING_TABLE[target],
         from: ENCODING_TABLE[from],
       });
-      res = EncodingConverter.convert(text, {
+      result = EncodingConverter.convert(text, {
         to: ENCODING_TABLE[target].encoding,
         from: ENCODING_TABLE[from].encoding,
         type: 'string',
         bom: ENCODING_TABLE[target].bom,
       });
-    } else {
-      res = text;
     }
-    return res;
+    return result;
   }
 
   /**
@@ -588,6 +613,8 @@ class Memo {
         }
       }
     }
+    
+
     if (err === MEMO_ERROR.OK) {
       // 文字コード変換
       if (encoding !== null) {
@@ -608,13 +635,22 @@ class Memo {
         buf = this.convertEncoding(buf, { target: this.JS_ENCODE, from, update: true });
       }
     }
+
+    if (err === MEMO_ERROR.OK) {
+      // 改行コード判定（UTF-16でも対応できるように、文字コード変換後に行う）
+      this.lineEnding = LineEndingDetector.detect(buf, this.defaultLineEnding);
+      debugPrint(LOG_LEVEL.DEBUG, 'Memo.load', 'Line ending detected.', { lineEnding: this.lineEnding });
+    }   
+
     if (err === MEMO_ERROR.OK) {
       // 読込成功
       debugPrint(LOG_LEVEL.DEBUG, 'Memo.load', 'File loaded successfully.', { filepath, encoding: this.encoding });
       const tmpEncoding = this.encoding;  // this.clear()でエンコードが初期化されるため、再設定のために保持する
+      const tmpLineEnding = this.lineEnding;  // this.clear()で改行コードが初期化されるため、再設定のために保持する
       this.clear();
       this.setExternalFile(filepath);
       this.setEncoding(tmpEncoding);    // 読込後の文字コードを保持する
+      this.setLineEnding(tmpLineEnding); // 読込後の改行コードを保持する
     }
 
     const data = {
@@ -711,10 +747,10 @@ class Memo {
       overwrite,
       saveDirectory: this.savedirpath,
       encoding: this.encoding,
+      lineEnding: this.lineEnding,
     });
     let error = MEMO_ERROR.OK;
     let wFlag = 'wx';           // デフォルトは上書き禁止モード
-    let tmpEncoding = null;    // 保存失敗時に元のencodingに戻すための変数
 
     if (filename === null || filename === '') {
       // ファイル名が入力されていない
@@ -741,7 +777,7 @@ class Memo {
       // 外部読込ファイルの場合、拡張子の付与有無が変更になった場合も考慮する（拡張子付与したときに既存ファイルと重複した場合を考慮すること）
 
       const tmpIsExternalFile = this._isExternalFile; // 保存前の外部ファイルフラグを保存
-      tmpEncoding = this.encoding;
+      const tmpEncoding = this.encoding; // 保存失敗時に元のencodingに戻すための変数
 
       let filenameWithExt = this.addExtension(filename); // 拡張子付加
       let savepath = path.join(this.savedirpath, filenameWithExt);
@@ -768,6 +804,9 @@ class Memo {
       //   debugPrint(LOG_LEVEL.DEBUG, 'Memo.save', 'New file save. Set default encoding.', { defaultEncoding: this.defaultEncoding });
       //   this.encoding = this.defaultEncoding;
       // }
+
+      // 改行コード変換（この時点でLFになっているはずなので変換しておく）
+      text = LineEndingDetector.convert(text, this.lineEnding);
 
       // 文字コード変換
       text = this.convertEncoding(text, { target: this.encoding, from: this.JS_ENCODE, update: false });
@@ -822,7 +861,8 @@ class Memo {
   clear () {
     debugTrace('Memo.clear');
     this.savedirpath = this.defaultSavePath;
-    this.encoding = this.defaultEncoding;  // TODO: 2026/8/31 削除検討。UI側クリア時なら良いが、外部ファイル読込時にクリアするのは良くない。
+    this.encoding = this.defaultEncoding;     // 外部読み込みファイルの場合は、load()で元の文字コードに戻す
+    this.lineEnding = this.defaultLineEnding; // 外部読み込みファイルの場合は、load()で元の改行コードに戻す
     this._isExternalFile = false;
     this.saveCount = 0;
     this.savepath = null;
@@ -909,7 +949,49 @@ class Memo {
     debugTrace('Memo.setAutoEncoding', { autoencoding });
     this.autoencoding = autoencoding;
   }
+
+  /**
+   * デフォルトの改行コードをセットする
+   * @param {String} newLineEnding 改行コード("CRLF", "LF", "CR")
+   * @return {MEMO_ERROR}
+   */
+  setDefaultLineEnding (newLineEnding) {
+    debugTrace('Memo.setDefaultLineEnding', { newLineEnding });
+    let err = MEMO_ERROR.OK;
+
+    if (['CRLF', 'LF', 'CR'].includes(newLineEnding)) {
+      this.defaultLineEnding = newLineEnding;
+      // 外部ファイルではなく、１度も保存していなければデフォルト改行コードを設定
+      if ((this._isExternalFile === false) && (this.saveCount === 0)) {
+        debugPrint(LOG_LEVEL.DEBUG, 'Memo.setDefaultLineEnding', 'Internal file and not saved yet. Set default line ending.', { defaultLineEnding: this.defaultLineEnding });
+        this.lineEnding = this.defaultLineEnding;
+      }
+    } else {
+      debugPrint(LOG_LEVEL.ERROR, 'Memo.setDefaultLineEnding', 'Invalid line ending.', { newLineEnding });
+      err = MEMO_ERROR.ERROR;
+    }
+    return err;
+  }
+
+  /**
+   * 改行コードをセットする
+   * @param {String} newLineEnding 改行コード("CRLF", "LF", "CR")
+   * @return {MEMO_ERROR}
+   */
+  setLineEnding (newLineEnding) {
+    debugTrace('Memo.setLineEnding', { newLineEnding });
+    let err = MEMO_ERROR.OK;  
+
+    if(['CRLF', 'LF', 'CR'].includes(newLineEnding)) {
+      this.lineEnding = newLineEnding;
+    } else {
+      debugPrint(LOG_LEVEL.ERROR, 'Memo.setLineEnding', 'Invalid line ending.', { newLineEnding });
+      err = MEMO_ERROR.ERROR;
+    }
+    return err;
+  }
 }
+
 
 // メモ管理クラス
 class MemoManager {
@@ -923,8 +1005,9 @@ class MemoManager {
     const defaultSavepath = this.memoSetting.settings.savepath;
     const defaultEncoding = this.memoSetting.settings.encoding;
     const defaultAutoEncoding = this.memoSetting.settings.autoEncoding;
+    const defaultLineEnding = this.memoSetting.settings.lineEnding;
     for (let i = 0; i < memoNum; i++) {
-      const memo = new Memo(defaultSavepath, defaultEncoding, defaultAutoEncoding);
+      const memo = new Memo(defaultSavepath, defaultEncoding, defaultAutoEncoding, defaultLineEnding);
       this.memoList.push(memo);
     }
   }
@@ -1089,6 +1172,7 @@ class MemoManager {
     const settings = {
       pagenum: this.pageNum,
       encoding: this.memoList[this.pageNum].encoding,
+      lineEnding: this.memoList[this.pageNum].lineEnding,
     };
     return settings;
   }
@@ -1123,18 +1207,23 @@ class MemoManager {
    * 
    * @note 起動時の設定ファイルからの読み込み時はforceEncodingをtrueにすることで、Memo.encodingに設定を反映させること。
    */
-  setGlobalSetting (data, { forceEncoding = false } = {}) {
+  setGlobalSetting (data, { forceEncoding = false, forceLineEnding = false } = {}) {
     debugTrace('MemoManager.setGlobalSetting', { data });
     const previousEncoding = this.memoSetting.settings.encoding;
+    const previousLineEnding = this.memoSetting.settings.lineEnding;
     const ret = this.memoSetting.set(data);
     if (ret === MEMO_ERROR.OK) {
       const encodingChanged = previousEncoding !== this.memoSetting.settings.encoding;
+      const lineEndingChanged = previousLineEnding !== this.memoSetting.settings.lineEnding;
       /* 各メモに値を反映 */
       for (let i = 0; i < this.memoNum; i++) {
         this.memoList[i].setDefaultSavePath(this.memoSetting.settings.savepath);
         if (forceEncoding || encodingChanged) {
           /* 文字コードは個別設定と全体設定で後勝ちにするため、全体設定で変更しなかった場合は何もしない */
           this.memoList[i].setDefaultEncoding(this.memoSetting.settings.encoding);
+        }
+        if (forceLineEnding || lineEndingChanged) {
+          this.memoList[i].setDefaultLineEnding(this.memoSetting.settings.lineEnding);
         }
         this.memoList[i].setAutoEncoding(this.memoSetting.settings.autoEncoding);
       }
@@ -1152,16 +1241,32 @@ class MemoManager {
    * 個別設定をセットする
    * @param {Object} data 設定情報
    * @return {MEMO_ERROR}
+   * @note 設定が失敗した時点で処理を中断する
+   * @todo TODO: 先に設定項目のvalidateを行ってから、まとめて設定するようにする（現状選択式のため、validateエラーにはならないはず）
    */
   setLocalSetting (data) {
     debugTrace('MemoManager.setLocalSetting', { pageNum: this.pageNum, data });
-    const ret = this.memoList[this.pageNum].setEncoding(data.encoding);
+
+    /* 文字コード */
+    let ret = this.memoList[this.pageNum].setEncoding(data.encoding);
     if (ret !== MEMO_ERROR.OK) {
-      debugPrint(LOG_LEVEL.ERROR, 'MemoManager.setLocalSetting', 'Local setting validation failed.', {
+      debugPrint(LOG_LEVEL.ERROR, 'MemoManager.setLocalSetting', 'setEncoding failed.', {
         error: ret,
         pageNum: this.pageNum,
-        data,
+        encoding: data.encoding,
       });
+    }
+
+    /* 改行コード */
+    if(ret === MEMO_ERROR.OK) {
+      ret = this.memoList[this.pageNum].setLineEnding(data.lineEnding);
+      if(ret !== MEMO_ERROR.OK) {
+        debugPrint(LOG_LEVEL.ERROR, 'MemoManager.setLocalSetting', 'setLineEnding failed.', {
+          error: ret,
+          pageNum: this.pageNum,
+          lineEnding: data.lineEnding,
+        });
+      }
     }
     return ret;
   }
@@ -1173,7 +1278,7 @@ class MemoManager {
   loadSetting (filepath) {
     debugTrace('MemoManager.loadSetting', { filepath });
     const err = this.memoSetting.load(filepath);
-    this.setGlobalSetting(this.memoSetting.settings, { forceEncoding: true });
+    this.setGlobalSetting(this.memoSetting.settings, { forceEncoding: true, forceLineEnding: true });
     if (err !== MEMO_ERROR.OK) {
       debugPrint(LOG_LEVEL.WARN, 'MemoManager.loadSetting', 'Setting load failed. Current/default settings are used.', {
         error: err,
@@ -1208,6 +1313,7 @@ class MemoSetting {
       topMost: true,
       showCharacterCount: false,
       encoding: 'UTF8',
+      lineEnding: process.platform === 'win32' ? 'CRLF' : 'LF',
       autoEncoding: true,
       fileSizeWarningTh: 1 * 1024 * 1024,
       loadLastFile: false,
@@ -1231,22 +1337,15 @@ class MemoSetting {
       /* 非null判定エラー */
       error = MEMO_ERROR.ERROR;
       debugPrint(LOG_LEVEL.ERROR, 'MemoSetting.validate', 'Setting is null.', { error });
-    } else if (Object.keys(data).length !== Object.keys(this.settings).length) {
-      /* 要素数判定エラー */
-      error = MEMO_ERROR.ERROR;
-      debugPrint(LOG_LEVEL.ERROR, 'MemoSetting.validate', 'Setting property count does not match.', {
-        error,
-        actualCount: Object.keys(data).length,
-        expectedCount: Object.keys(this.settings).length,
-      });
-    } else {
+    } 
+    else {
       for (const [key, value] of Object.entries(data)) {
         // console.log('>>' + key);
         /* キーの存在確認 */
         if (!(key in this.settings)) {
-          error = MEMO_ERROR.ERROR;
-          debugPrint(LOG_LEVEL.ERROR, 'MemoSetting.validate', 'Unknown setting key.', { error, key });
-          break;
+          /* キー追加時にエラーになるので、ここではエラーにせず検証を続行する */
+          debugPrint(LOG_LEVEL.WARN, 'MemoSetting.validate', 'Unknown setting key.', { error, key });
+          continue;
         }
         /* 値の null or undefined 確認 */
         if ((value === null) || (value === undefined)) {
@@ -1283,10 +1382,17 @@ class MemoSetting {
         /* フォントサイズ確認エラー */
         error = MEMO_ERROR.INV_FONTSIZE;
         debugPrint(LOG_LEVEL.WARN, 'MemoSetting.validate', 'Invalid font size.', { error, fontsize });
-      } else {
-        // 検証OK
-        debugPrint(LOG_LEVEL.DEBUG, 'MemoSetting.validate', 'Setting validation OK.');
       }
+      if(data.lineEnding != undefined && !['CRLF', 'LF', 'CR'].includes(data.lineEnding)) {
+        /* (v2.0.0)改行コード確認エラー */
+        error = MEMO_ERROR.ERROR;
+        debugPrint(LOG_LEVEL.ERROR, 'MemoSetting.validate', 'Invalid line ending.', { error, lineEnding: data.lineEnding });
+      }
+    }
+
+    if (error === MEMO_ERROR.OK) {
+      /* 検証OK */
+      debugPrint(LOG_LEVEL.DEBUG, 'MemoSetting.validate', 'Setting validation OK.');
     }
     return error;
   }
@@ -1298,11 +1404,10 @@ class MemoSetting {
    */
   load (filepath) {
     debugTrace('MemoSetting.load', { filepath });
-    let buf = null;             // JSON形式の設定格納用
     let error = MEMO_ERROR.OK;
 
     try {
-      buf = fs.readFileSync(filepath, { encoding: 'utf8' });
+      const buf = fs.readFileSync(filepath, { encoding: 'utf8' });  // JSON形式の設定を格納
       /* TODO: バージョンチェック(未実装) */
       if (error === MEMO_ERROR.OK) {
         /* 値のセット */
@@ -1376,7 +1481,9 @@ class MemoSetting {
     const result = this.validate(data);
     if (result === MEMO_ERROR.OK) {
       for (const [key, value] of Object.entries(data)) {
-        this.settings[key] = value;
+        if(key in this.settings) {  /* 存在しないキーは無視する */
+          this.settings[key] = value;
+        }
       }
     }
     if (result !== MEMO_ERROR.OK) {
@@ -1472,8 +1579,18 @@ function handleFindShortcut (event, input) {
   if (input.type !== 'keyDown') {
     return;
   }
+  if (input.isComposing) {  // IME入力中判定
+    return;
+  }
+
   const key = input.key.toLowerCase();
-  if ((input.control || input.meta) && !input.alt && key === 'f') {
+  const isCtrlOrCmd = ( // Mac対策（find.jsにも同じ判定あり）
+    process.platform === 'darwin'
+      ? (input.meta && !input.control)
+      : (input.control && !input.meta)
+  ) && !input.alt && !input.shift;
+
+  if (isCtrlOrCmd && key === 'f') {
     event.preventDefault();
     showFindBar();
   } else if (key === 'f3') {
@@ -1825,6 +1942,15 @@ function createContextMenu () {
       ],
     },
     {
+      /* "保存先を開く"は破壊的変更にならないためロック不要 */
+      label: '保存先を開く',
+      click: () => {
+        debugTrace('contextMenu.openMemoSaveDirectory.click', { pageNum: memoManager.pageNum });
+        openMemoSaveDirectory(memoManager.pageNum);
+      },
+      id: 'openSaveDir',
+    },
+    {
       type: 'separator',
     },
     {
@@ -1879,6 +2005,84 @@ function updateLockStatusMain () {
   mainWindowContextMenu.getMenuItemById('paste').enabled = !lockList[memoManager.pageNum];
   mainWindowContextMenu.getMenuItemById('lock').checked = lockList[memoManager.pageNum];
   mainWindowContextMenu.getMenuItemById('clear').enabled = !lockList[memoManager.pageNum];
+}
+
+/**
+ * 指定したメモの保存先を開く
+ * @param {Number} pageNum メモの面番号
+ */
+async function openMemoSaveDirectory (pageNum) {
+  debugTrace('openMemoSaveDirectory', { pageNum });
+
+  const memo = memoManager.memoList[pageNum];
+  if(!memo) {
+    debugPrint(LOG_LEVEL.ERROR, 'openMemoSaveDirectory', 'No memo found for the specified page number.', { pageNum });
+    return;
+  }
+
+  if (!memo.savedirpath) {
+    /* 保存先が設定されていない（空欄）ならエラー */
+    debugPrint(LOG_LEVEL.WARN, 'openMemoSaveDirectory', 'No save directory found for the specified memo.', { pageNum: pageNum });
+    dialog.showMessageBoxSync(mainWindow, {
+      message: '保存先が設定されていません\n\n' + '保存先：' + memo.savedirpath,
+      type: 'warning',
+      title: DIALOG_TITLE,
+    });
+    return;
+  }
+
+  /* 絶対パスに変換 */
+  const directory = path.resolve(memo.savedirpath);
+  debugPrint(LOG_LEVEL.DEBUG, 'openMemoSaveDirectory', 'Opening memo save directory.', {
+    savedirpath: memo.savedirpath,
+    directory: directory,
+  });
+
+  /* directoryがファイルパスならエラー */
+  try{
+    if (!fs.statSync(directory).isDirectory()) {
+      debugPrint(LOG_LEVEL.WARN, 'openMemoSaveDirectory', 'Specified save directory is not a directory.', {
+        pageNum: pageNum,
+        savedirpath: memo.savedirpath,
+        directory: directory,
+      });
+      dialog.showMessageBoxSync(mainWindow, {
+        message: '保存先がディレクトリではありません\n\n' + '保存先：' + directory,
+        type: 'warning',
+        title: DIALOG_TITLE,
+      });
+      return;
+    }
+  } catch (err) {
+    debugPrint(LOG_LEVEL.WARN, 'openMemoSaveDirectory', 'Error checking save directory.', {
+      pageNum: pageNum,
+      savedirpath: memo.savedirpath,
+      directory: directory,
+      error: err,
+    });
+    dialog.showMessageBoxSync(mainWindow, {
+      message: '保存先のフォルダを確認できません\n\n' + '保存先：' + directory,
+      type: 'warning',
+      title: DIALOG_TITLE,
+    });
+    return;
+  }
+
+  /* 保存先のフォルダを開く */
+  const error = await shell.openPath(directory);
+  if (error) {
+    debugPrint(LOG_LEVEL.WARN, 'openMemoSaveDirectory', 'Failed to open memo save directory.', {
+      pageNum: pageNum,
+      savedirpath: memo.savedirpath,
+      directory: directory,
+      error: error,
+    });
+    dialog.showMessageBoxSync(mainWindow, {
+      message: '保存先のフォルダを開くことができません\n\n' + '保存先：' + directory,
+      type: 'warning',
+      title: DIALOG_TITLE,
+    });
+  }
 }
 
 // ---------------------------------------------------
@@ -2088,9 +2292,7 @@ function loadMemo (data, { ignoreFsize = false, overwrite = false } = {}) {
     ignoreFsize,
     overwrite,
   });
-  let memoData = null;
-  let ret = null;  // ダイアログの戻り値用
-  memoData = memoManager.load(data.pagenum, data.path, { ignoreFsize, overwrite });
+  let memoData = memoManager.load(data.pagenum, data.path, { ignoreFsize, overwrite });
   if (memoData.error !== MEMO_ERROR.OK) {
     debugPrint(LOG_LEVEL.WARN, 'loadMemo', 'Load request failed.', {
       error: memoData.error,
@@ -2114,10 +2316,10 @@ function loadMemo (data, { ignoreFsize = false, overwrite = false } = {}) {
         title: DIALOG_TITLE,
       });
       break;
-    case MEMO_ERROR.LEAVEMEMO:
+    case MEMO_ERROR.LEAVEMEMO: {
       /* メモが残っています。開きますか？ */
       debugPrint(LOG_LEVEL.WARN, 'loadMemo', 'Leave memo.' );
-      ret = dialog.showMessageBoxSync(mainWindow, {
+      const ret = dialog.showMessageBoxSync(mainWindow, {
         message: 'メモが残っています。開きますか？',
         type: 'info',
         buttons: ['OK', 'キャンセル'],
@@ -2125,7 +2327,6 @@ function loadMemo (data, { ignoreFsize = false, overwrite = false } = {}) {
         noLink: true,
       });
       if (ret === 0) {  // OK
-        clearMemo();  // 未保存フラグ'*'を消すために実行
         memoData = loadMemo(data, { ignoreFsize, overwrite: true });
       } else {
         debugPrint(LOG_LEVEL.WARN, 'loadMemo', 'Loading was cancelled because the memo has unsaved content.', {
@@ -2135,6 +2336,7 @@ function loadMemo (data, { ignoreFsize = false, overwrite = false } = {}) {
         });
       }
       break;
+    }
     case MEMO_ERROR.NO_ENTRY:
       /* ファイルが存在しない */
       debugPrint(LOG_LEVEL.WARN, 'loadMemo', 'File not found.');
@@ -2144,10 +2346,10 @@ function loadMemo (data, { ignoreFsize = false, overwrite = false } = {}) {
         title: DIALOG_TITLE,
       });
       break;
-    case MEMO_ERROR.LARGEFILE:
+    case MEMO_ERROR.LARGEFILE: {
       /* ファイルサイズが巨大です。アプリが不安定になる場合があります */
       debugPrint(LOG_LEVEL.WARN, 'loadMemo', 'File size is too large.');
-      ret = dialog.showMessageBoxSync(mainWindow, {
+      const ret = dialog.showMessageBoxSync(mainWindow, {
         // TODO: ファイルサイズをダイアログに表示する？
         message: 'ファイルサイズが巨大です。アプリが不安定になる場合があります\n開きますか？',
         buttons: ['OK', 'キャンセル'],
@@ -2166,6 +2368,7 @@ function loadMemo (data, { ignoreFsize = false, overwrite = false } = {}) {
         });
       }
       break;
+    }
     case MEMO_ERROR.BUSY:
       /* ファイルは使用中です。ファイルを閉じてから再試行してください */
       debugPrint(LOG_LEVEL.WARN, 'loadMemo', 'File is in use.' );
@@ -2295,6 +2498,26 @@ ipcMain.handle('global-setting-set', (event, data) => {
         type: 'error',
         title: DIALOG_TITLE,
       });
+  }
+});
+
+/**
+ * 設定ファイルの場所を開く
+ */
+ipcMain.handle('setting-file-show', async (event) => {
+  debugTrace('ipc.setting-file-show', { senderId: event.sender.id });
+
+  const error = await shell.openPath(path.dirname(SETTING_FILENAME));
+  if (error) {
+    debugPrint(LOG_LEVEL.WARN, 'ipc.setting-file-show', 'Failed to open setting directory.', {
+      error: error,
+      path: path.dirname(SETTING_FILENAME),
+    });
+    dialog.showMessageBoxSync(globalSettingWindow, {
+      message: '設定ファイルの保存先を開くことができません',
+      type: 'warning',
+      title: DIALOG_TITLE,
+    });
   }
 });
 

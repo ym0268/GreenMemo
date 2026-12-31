@@ -5,6 +5,7 @@ let systemFontFamilies = [];
 window.onload = function () {
   document.getElementById('cancel_button').addEventListener('click', cancel);
   document.getElementById('ok_button').addEventListener('click', setSetting);
+  document.getElementById('setting_file_button').addEventListener('click', showSettingFile);
   setDefaultValues();
   document.getElementById('font_selector').addEventListener('change', updateFontPreview);
   /* メインプロセスにデータ取得要求 */
@@ -21,6 +22,7 @@ function setSetting () {
   settings.fontsize = parseInt(document.getElementById('fontsize_textbox').value);
   settings.encoding = document.getElementById('encoding_selector').value;
   settings.autoEncoding = document.getElementById('autoencoding_checkbox').checked;
+  settings.lineEnding = document.getElementById('line_ending_selector').value;
   settings.topMost = document.getElementById('topmost_checkbox').checked;
   settings.showCharacterCount = document.getElementById('character_count_checkbox').checked;
 
@@ -33,6 +35,10 @@ function setSetting () {
 
 function cancel () {
   window.close();
+}
+
+function showSettingFile () {
+  window.api.showSettingFile();
 }
 
 /**
@@ -129,6 +135,7 @@ window.api.on('global-setting-get-result', (event, result) => {
   document.getElementById('fontsize_textbox').value = settings.fontsize;
   document.getElementById('encoding_selector').value = settings.encoding;
   document.getElementById('autoencoding_checkbox').checked = settings.autoEncoding;
+  document.getElementById('line_ending_selector').value = settings.lineEnding;
   document.getElementById('topmost_checkbox').checked = settings.topMost;
   document.getElementById('character_count_checkbox').checked = settings.showCharacterCount;
 
